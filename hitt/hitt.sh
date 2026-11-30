@@ -2223,14 +2223,7 @@ getPipelineValues() {
 checkPipelinePwds() {
   [[ "${SKIP_JENKINS}" == "1" ]] && return
   if [[ ("${MODE}" != "pre-is" && "${MODE}" != "upgrade-is") ]]; then return; fi
-  PASSWDS_JSON=$(getPipelinePasswords | ${JQ_BIN} 'to_entries')
-  return # next bit no longer valid?
-  for i in $(echo "${PASSWDS_JSON}" | ${JQ_BIN} -r '.[].key'); do
-    PASSWD=$(echo "${PASSWDS_JSON}" | ${JQ_BIN} -r ".[] | select(.key==\"${i}\").value.plainText")
-    if echo "${PASSWD}" | grep -q '\$' ; then
-      logError "191" "The value of the pipeline parameter '${i}' contains a '$' character which will cause errors."
-    fi
-  done
+  PASSWDS_JSON=$(getPipelinePasswords | ${JQ_BIN} 'to_entries | sort_by(.key)[] | " \(.key) / \((.value.plainText? // .value // "") | tostring)"')
 }
 
 getInputFileValues() {
@@ -11264,7 +11257,7 @@ if [ "${MODE}" != "post-hp" ]; then
   logStatus "Checking IS details..."
   validateISDetails
   checkUpgradeISDeployedValues
-  checkPipelinePwds
+  #checkPipelinePwds
   checkGenConfigOutput
   logStatus "Checking IS registry details..."
   checkISDockerLogin
@@ -11310,7 +11303,7 @@ tidyUp
 # START
 # Set vars and process command line
 # UTC calendar build id (YYYYMMDD-NN, NN 01-99); incremented on each git commit via .githooks/pre-commit.
-HITT_BUILD_VERSION="20261124-01"
+HITT_BUILD_VERSION="20261130-01"
 : "${HITT_CONFIG_FILE=hitt.conf}"
 HITT_URL=https://raw.githubusercontent.com/mwaltersbmc/helix-tools/main/hitt/hitt.sh
 HITT_SHA256_URL="${HITT_URL}.sha256"
@@ -17493,7 +17486,7 @@ fi
 
 HITT_INVOCATION=( "$0" "$@" )
 
-while getopts "b:c:C:dD:e:E:f:ghH:i::jJ:k:lm:o:pP:q:r:t:u:U:vxz" options; do
+while getopts "b:c:C:dD:e:E:f:ghH:i::I:jJ:k:lm:o:pP:qr:t:u:U:vxz" options; do
   case "${options}" in
     b)
       BUNDLE_ID="${OPTARG}"
@@ -17569,6 +17562,7 @@ while getopts "b:c:C:dD:e:E:f:ghH:i::jJ:k:lm:o:pP:q:r:t:u:U:vxz" options; do
       ;;
     j)
       DUMP_JCREDS=1
+      CREATE_LOGS=0
       SKIP_UPDATE_CHECK=1
       ;;
     J)
@@ -17653,6 +17647,9 @@ while getopts "b:c:C:dD:e:E:f:ghH:i::jJ:k:lm:o:pP:q:r:t:u:U:vxz" options; do
       fi
       MODE=utility
       UTILOPTS="${OPTARG}"
+      if [[ "${UTILOPTS}" =~ ^get[[:space:]]+secret([[:space:]]|$) ]]; then
+        CREATE_LOGS=0
+      fi
       ;;
     U)
       CONF_OVERRIDE=1
@@ -17694,6 +17691,7 @@ if [ ${CREATE_LOGS} -eq 1 ]; then
   fi
   main > >(tee "${HITT_LOG_FILE}") 2>&1
 else
+  rm -f "${HITT_LOG_FILE}"
   main
 fi
 
