@@ -2607,14 +2607,16 @@ validateISDetails() {
       logMessage "CUSTOMER_SERVICE and ENVIRONMENT appear valid '${ISP_CUSTOMER_SERVICE} / ${ISP_ENVIRONMENT}'." 1
     fi
 
-    if checkK8sAuth get ingressclasses; then
-      if isBlank "${IS_INGRESS_CLASS}" || ! ${KUBECTL_BIN} get ingressclasses "${IS_INGRESS_CLASS}" > /dev/null 2>&1 ; then
-        logError "141" "INGRESS_CLASS '${IS_INGRESS_CLASS}' is blank or not valid."
+    if [ "${IS_VERSION}" -lt 2026401 ]; then
+      if checkK8sAuth get ingressclasses; then
+        if isBlank "${IS_INGRESS_CLASS}" || ! ${KUBECTL_BIN} get ingressclasses "${IS_INGRESS_CLASS}" > /dev/null 2>&1 ; then
+          logError "141" "INGRESS_CLASS '${IS_INGRESS_CLASS}' is blank or not valid."
+        else
+          logMessage "INGRESS_CLASS '${IS_INGRESS_CLASS}' appears valid." 1
+        fi
       else
-        logMessage "INGRESS_CLASS '${IS_INGRESS_CLASS}' appears valid." 1
+        logWarning "011" "Unable to list ingressclasses - skipping INGRESS_CLASS checks."
       fi
-    else
-      logWarning "011" "Unable to list ingressclasses - skipping INGRESS_CLASS checks."
     fi
 
     if [ "${IS_CLUSTER_DOMAIN}" != "" ]; then
@@ -11308,7 +11310,7 @@ tidyUp
 # START
 # Set vars and process command line
 # UTC calendar build id (YYYYMMDD-NN, NN 01-99); incremented on each git commit via .githooks/pre-commit.
-HITT_BUILD_VERSION="20261201-01"
+HITT_BUILD_VERSION="20261203-01"
 : "${HITT_CONFIG_FILE=hitt.conf}"
 HITT_URL=https://raw.githubusercontent.com/mwaltersbmc/helix-tools/main/hitt/hitt.sh
 HITT_SHA256_URL="${HITT_URL}.sha256"
