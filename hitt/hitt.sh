@@ -3189,7 +3189,7 @@ checkISRESTReady() {
   fi
   getISAdminCreds
   if ! getISJWT; then
-    logError "176" "Failed to authenticate user '${IS_USER}' - skipping checks."
+    logError "176" "Failed to authenticate user '${IS_USER}' (${IS_JWT_ERR}) - skipping IS REST checks."
     return
   fi
   IS_REST_READY=1
@@ -3231,15 +3231,34 @@ getISTenant() {
 
 getISJWT() {
   # Use --data-urlencode so passwords with %, &, +, etc. are not mangled by curl's -d percent-decoding.
-  ARJWT=$(${CURL_BIN} -sk -X POST "https://${IS_ALIAS_PREFIX}-restapi.${CLUSTER_DOMAIN}/api/jwt/login" \
+  # Capture the body to a file so we can also check curl's exit status and HTTP status code: an
+  # unreachable alias yields an empty body, which the old grep-only check mistook for success.
+  local response http_code curl_rc
+  IS_JWT_ERR=""
+  response=$(mktemp) || { IS_JWT_ERR="could not create temp file"; return 1; }
+
+  http_code=$(${CURL_BIN} -sSk -X POST "https://${IS_ALIAS_PREFIX}-restapi.${CLUSTER_DOMAIN}/api/jwt/login" \
     -H "Content-Type: application/x-www-form-urlencoded" \
     --data-urlencode "username=${IS_USER}" \
-    --data-urlencode "password=${IS_PASSWD}")
-  if echo "${ARJWT}" | grep -q "ERROR"; then
+    --data-urlencode "password=${IS_PASSWD}" \
+    -o "${response}" -w "%{http_code}")
+  curl_rc=$?
+  ARJWT=$(cat "${response}" 2>/dev/null)
+  rm -f "${response}"
+
+  if [[ ${curl_rc} -ne 0 ]]; then
+    IS_JWT_ERR="curl exit ${curl_rc} - ${IS_ALIAS_PREFIX}-restapi.${CLUSTER_DOMAIN} not reachable"
     return 1
-  else
-    return 0
   fi
+  if [[ "${http_code}" != 2* ]]; then
+    IS_JWT_ERR="login returned HTTP ${http_code:-000}"
+    return 1
+  fi
+  if [[ -z "${ARJWT}" ]] || printf '%s' "${ARJWT}" | grep -q "ERROR"; then
+    IS_JWT_ERR="login response contained no token"
+    return 1
+  fi
+  return 0
 }
 
 # $1 = numeric GSI id or AR_SERVER_INFO name (case-insensitive; suffix/partial when prefix omitted).
@@ -6157,11 +6176,10 @@ getISJWTToken() {
   else
     IS_USER="${IS_USERNAME}"
     IS_PASSWD="${IS_PASSWORD}"
-    getISJWT
   fi
   logStatus "Getting IS REST API JWT for user '${IS_USERNAME}'..."
   if ! getISJWT; then
-    logErrorExit "999" "Failed to authenticate user '${IS_USERNAME}' - can't get JWT."
+    logErrorExit "999" "Failed to authenticate user '${IS_USERNAME}' - can't get JWT (${IS_JWT_ERR})."
   fi
   printf 'ARJWT="%s"\n' "${ARJWT}"
 }
@@ -7607,7 +7625,7 @@ initISAdminREST() {
   buildISAliasesArray
   getISAdminCreds
   if ! getISJWT; then
-    logErrorExit "999" "Failed to authenticate — cannot run query."
+    logErrorExit "999" "Failed to authenticate - cannot query IS REST API: ${IS_JWT_ERR}."
   fi
 }
 
@@ -10870,7 +10888,9 @@ if [[ -n "${BUNDLE_ID}" ]]; then
   getDomain
   buildISAliasesArray
   getISAdminCreds
-  getISJWT
+  if ! getISJWT; then
+    logErrorExit "999" "Failed to authenticate - cannot query IS REST API: ${IS_JWT_ERR}."
+  fi
   ${CURL_BIN} -sk -X GET "https://${IS_ALIAS_PREFIX}-restapi.${CLUSTER_DOMAIN}/api/rx/application/bundle/deploymentstatus/${BUNDLE_ID}" -H "Authorization: AR-JWT ${ARJWT}" | ${JQ_BIN} .
   exit
 fi
@@ -11310,7 +11330,7 @@ tidyUp
 # START
 # Set vars and process command line
 # UTC calendar build id (YYYYMMDD-NN, NN 01-99); incremented on each git commit via .githooks/pre-commit.
-HITT_BUILD_VERSION="20261203-01"
+HITT_BUILD_VERSION="20261209-01"
 : "${HITT_CONFIG_FILE=hitt.conf}"
 HITT_URL=https://raw.githubusercontent.com/mwaltersbmc/helix-tools/main/hitt/hitt.sh
 HITT_SHA256_URL="${HITT_URL}.sha256"
