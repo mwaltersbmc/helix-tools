@@ -5224,13 +5224,15 @@ fixAddCertToSecret() {
   fi
   validateCacertsFile IS
   if [ "${VALID_CACERTS}" != "0" ]; then
-    logErrorExit "999" "Updated cacerts file did not pass validation — the cacerts secret was not changed."
-  fi
-  if askYesNo "Updated cacerts file is valid — replace the cacerts secret in '${IS_NAMESPACE}'?"; then
-    replaceISCacertsSecret
-    logMessage "cacerts secret in '${IS_NAMESPACE}' updated with certificate(s) from '${pem_file}'."
+    logWarning "999" "Updated cacerts file did not pass validation — see messages above."
   else
-    logMessage "No changes made to the cacerts secret in '${IS_NAMESPACE}'."
+    logMessage "Updated cacerts file is valid."
+  fi
+  if askYesNo "Replace the cacerts secret in the '${IS_NAMESPACE}' namespace?"; then
+    replaceISCacertsSecret
+    logMessage "cacerts secret in the '${IS_NAMESPACE}' namespace updated with certificate(s) from '${pem_file}'."
+  else
+    logMessage "No changes made to the cacerts secret in the '${IS_NAMESPACE}' namespace."
   fi
 }
 
@@ -11330,7 +11332,7 @@ tidyUp
 # START
 # Set vars and process command line
 # UTC calendar build id (YYYYMMDD-NN, NN 01-99); incremented on each git commit via .githooks/pre-commit.
-HITT_BUILD_VERSION="20261209-01"
+HITT_BUILD_VERSION="20261211-01"
 : "${HITT_CONFIG_FILE=hitt.conf}"
 HITT_URL=https://raw.githubusercontent.com/mwaltersbmc/helix-tools/main/hitt/hitt.sh
 HITT_SHA256_URL="${HITT_URL}.sha256"
