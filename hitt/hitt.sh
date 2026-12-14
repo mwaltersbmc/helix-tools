@@ -4082,7 +4082,7 @@ checkForNewHITT() {
   else
     logStatus "${GREEN}An updated version of HITT is available.${NORMAL}"
   fi
-  logStatus "Update manually by running:\n${YELLOW}curl -skO ${HITT_URL}${NORMAL}\n${BOLD}or select from menu:${NORMAL}"
+  logStatus "Update manually by running: ${YELLOW}curl -skO ${HITT_URL}${NORMAL}\n${BOLD}or select from menu:${NORMAL}"
 
   if [[ ! -t 0 ]]; then
     rm -f "${remote_tmp}"
@@ -6556,7 +6556,7 @@ showFixHelp() { # fix mode help
     \tcacerts \t| Update the cacerts secret in the Helix IS namespace with a new file.
     \taddcert \t| Add PEM certificate(s) to the IS cacerts secret, or with 'git' to pipeline/tasks/cacerts. Args: /path/to/certificates.pem [git]
     \taddgptcert \t| Merge PEM certificate(s) into the IS gpt-cacerts secret (PEM), or with 'git' into pipeline/tasks/gpt-certs. Args: /path/to/certificates.pem [git]
-    \tboost \t\t| Double CPU/memory requests on a running IS pod (in-place resize; no Deployment/STS change). Args: podname
+    \tboost \t\t| Double CPU/memory requests on a running IS/HP/CDE pod (in-place resize; no Deployment/STS change). Args: podname [namespace]
     \tsat \t\t| Create the assisttool-rl role and assisttool-rlb role-binding required by the Support Assistant Tool.
     \tarlicense \t| Apply an Innovation Suite/AR server license to the system via the REST API.
     \tresetssopwd \t| Resets the Helix SSO admin user password to the BMC default value.
@@ -10584,37 +10584,47 @@ hittRequirePodResizeSupport() {
   fi
 }
 
-# Double CPU/memory requests on the primary container of a running IS pod via the resize subresource.
-# Does not modify Deployments/StatefulSets. Primary container name = first hyphen-separated segment of the pod name.
+# Double CPU/memory requests on one container of a running pod in the IS, HP or CDE namespace via the resize subresource.
+# Does not modify Deployments/StatefulSets. Prompts for the container when the pod has more than one.
 boostPod() {
   local POD_NAME="${1}"
-  local POD_NS="${IS_NAMESPACE:-}"
+  local POD_NS="${2:-}"
   local CONTAINER_NAME POD_JSON COMPUTED PATCH_JSON PATCH_OUT
   local OLD_REQ_CPU OLD_REQ_MEM OLD_LIM_CPU OLD_LIM_MEM
   local NEW_REQ_CPU NEW_REQ_MEM NEW_LIM_CPU NEW_LIM_MEM QOS ERR
+  local -a CONTAINER_ARRAY=()
 
   if [[ -z "${POD_NAME}" ]]; then
-    logErrorExit "999" "Usage: bash $0 -f \"boost podname\""
-  fi
-  if [[ -z "${POD_NS}" ]]; then
-    logErrorExit "999" "IS_NAMESPACE is not set in ${HITT_CONFIG_FILE}."
+    logErrorExit "999" "Usage: bash $0 -f \"boost podname [namespace]\""
   fi
 
-  if ! ${KUBECTL_BIN} -n "${POD_NS}" get pod "${POD_NAME}" >/dev/null 2>>"${HITT_ERR_FILE}"; then
-    logErrorExit "999" "Pod '${POD_NAME}' not found in Helix IS namespace '${POD_NS}'."
+  if [[ -n "${POD_NS}" ]]; then
+    if [[ "${POD_NS}" != "${IS_NAMESPACE}" && "${POD_NS}" != "${HP_NAMESPACE}" && "${POD_NS}" != "${CDE_NAMESPACE}" ]]; then
+      logErrorExit "999" "Namespace '${POD_NS}' is not a configured Helix namespace (IS_NAMESPACE, HP_NAMESPACE or CDE_NAMESPACE in ${HITT_CONFIG_FILE})."
+    fi
+    if ! ${KUBECTL_BIN} -n "${POD_NS}" get pod "${POD_NAME}" >/dev/null 2>>"${HITT_ERR_FILE}"; then
+      logErrorExit "999" "Pod '${POD_NAME}' not found in '${POD_NS}' namespace."
+    fi
+  else
+    POD_NS=$(resolvePodNamespace "${POD_NAME}") || \
+      logErrorExit "999" "Pod '${POD_NAME}' not found in IS, HP, or CDE namespace."
   fi
-
-  # First word of the pod name: platform-admin-0 -> platform, midtier-0 -> midtier.
-  CONTAINER_NAME="${POD_NAME%%-*}"
 
   POD_JSON=$(${KUBECTL_BIN} -n "${POD_NS}" get pod "${POD_NAME}" -o json 2>>"${HITT_ERR_FILE}") || \
     logErrorExit "999" "Failed to read pod '${POD_NAME}' in namespace '${POD_NS}'."
 
-  if ! echo "${POD_JSON}" | ${JQ_BIN} -e --arg c "${CONTAINER_NAME}" \
-      '[.spec.containers[].name] | index($c) != null' >/dev/null 2>>"${HITT_ERR_FILE}"; then
-    local names
-    names=$(echo "${POD_JSON}" | ${JQ_BIN} -r '[.spec.containers[].name] | join(", ")')
-    logErrorExit "999" "Primary container '${CONTAINER_NAME}' not found in pod '${POD_NAME}'. Containers: ${names}."
+  readarray -t CONTAINER_ARRAY < <(${JQ_BIN} -r '.spec.containers[].name' <<< "${POD_JSON}")
+  if [[ ${#CONTAINER_ARRAY[@]} -gt 1 ]]; then
+    if [[ "${QUIET}" == "1" ]]; then
+      logErrorExit "999" "Pod '${POD_NAME}' has more than one container; omit -q to choose interactively."
+    fi
+    logStatus "Boost which container in the '${POD_NAME}' pod?" 1
+    CONTAINER_NAME=$(selectFromArray CONTAINER_ARRAY)
+  else
+    CONTAINER_NAME="${CONTAINER_ARRAY[0]:-}"
+  fi
+  if [[ -z "${CONTAINER_NAME}" ]]; then
+    logErrorExit "999" "Pod '${POD_NAME}' has no containers."
   fi
 
   hittRequirePodResizeSupport "${POD_NAME}" "${POD_NS}"
@@ -10919,10 +10929,10 @@ if [ "${MODE}" == "fix" ]; then
       applyARLicense
       ;;
     boost)
-      if [ ${#FIXARGS[@]} -ne 2 ]; then
-        logErrorExit "999" "Usage: bash $0 -f \"boost podname\""
+      if [ ${#FIXARGS[@]} -ne 2 ] && [ ${#FIXARGS[@]} -ne 3 ]; then
+        logErrorExit "999" "Usage: bash $0 -f \"boost podname [namespace]\""
       fi
-      boostPod "${FIXARGS[1]}"
+      boostPod "${FIXARGS[1]}" "${FIXARGS[2]}"
       ;;
     cacerts)
       fixCacerts
@@ -11332,7 +11342,7 @@ tidyUp
 # START
 # Set vars and process command line
 # UTC calendar build id (YYYYMMDD-NN, NN 01-99); incremented on each git commit via .githooks/pre-commit.
-HITT_BUILD_VERSION="20261211-01"
+HITT_BUILD_VERSION="20261214-01"
 : "${HITT_CONFIG_FILE=hitt.conf}"
 HITT_URL=https://raw.githubusercontent.com/mwaltersbmc/helix-tools/main/hitt/hitt.sh
 HITT_SHA256_URL="${HITT_URL}.sha256"
@@ -13648,16 +13658,18 @@ read -r -d '' HITT_USE_CASES_JSON <<'HITT_USE_CASES_JSON_EOF' || true
       "id": "fix-boost",
       "topicId": "helix-is-mgmt",
       "order": 55,
-      "title": "I want to temporarily double CPU and memory requests on a running Helix IS pod",
+      "title": "I want to temporarily double CPU and memory requests on a running Helix pod",
       "commands": [
-        "bash hitt.sh -f \"boost platform-admin-0\""
+        "bash hitt.sh -f \"boost platform-admin-0\"",
+        "bash hitt.sh -f \"boost platform-admin-0 my-is-namespace\""
       ],
       "notes": [
-        "Uses in-place Pod resize on the primary container only; does not change the Deployment or StatefulSet.",
+        "If the namespace is omitted, HITT searches the configured IS, HP and CDE namespaces; a namespace you pass must be one of those.",
+        "Uses in-place Pod resize on one container (a menu is shown if the pod has more than one); does not change the Deployment or StatefulSet.",
         "Requires kubectl v1.32+ and a cluster that supports the Pod resize subresource (typically Kubernetes 1.33+).",
         "A later pod roll reverts resources to the owner’s configured values."
       ],
-      "seeAlso": "https://github.com/mwaltersbmc/helix-tools/blob/main/hitt/README-fix-mode.md#boost-podname"
+      "seeAlso": "https://github.com/mwaltersbmc/helix-tools/blob/main/hitt/README-fix-mode.md#boost-podname-namespace"
     },
     {
       "id": "fix-sat",

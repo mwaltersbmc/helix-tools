@@ -918,16 +918,18 @@ window.HITT_USE_CASES = {
       "id": "fix-boost",
       "topicId": "helix-is-mgmt",
       "order": 55,
-      "title": "I want to temporarily double CPU and memory requests on a running Helix IS pod",
+      "title": "I want to temporarily double CPU and memory requests on a running Helix pod",
       "commands": [
-        "bash hitt.sh -f \"boost platform-admin-0\""
+        "bash hitt.sh -f \"boost platform-admin-0\"",
+        "bash hitt.sh -f \"boost platform-admin-0 my-is-namespace\""
       ],
       "notes": [
-        "Uses in-place Pod resize on the primary container only; does not change the Deployment or StatefulSet.",
+        "If the namespace is omitted, HITT searches the configured IS, HP and CDE namespaces; a namespace you pass must be one of those.",
+        "Uses in-place Pod resize on one container (a menu is shown if the pod has more than one); does not change the Deployment or StatefulSet.",
         "Requires kubectl v1.32+ and a cluster that supports the Pod resize subresource (typically Kubernetes 1.33+).",
         "A later pod roll reverts resources to the owner’s configured values."
       ],
-      "seeAlso": "https://github.com/mwaltersbmc/helix-tools/blob/main/hitt/README-fix-mode.md#boost-podname",
+      "seeAlso": "https://github.com/mwaltersbmc/helix-tools/blob/main/hitt/README-fix-mode.md#boost-podname-namespace",
       "video": {
         "enabled": false,
         "script": "fix-boost"
