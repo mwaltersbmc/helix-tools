@@ -6556,7 +6556,7 @@ showFixHelp() { # fix mode help
     \tcacerts \t| Update the cacerts secret in the Helix IS namespace with a new file.
     \taddcert \t| Add PEM certificate(s) to the IS cacerts secret, or with 'git' to pipeline/tasks/cacerts. Args: /path/to/certificates.pem [git]
     \taddgptcert \t| Merge PEM certificate(s) into the IS gpt-cacerts secret (PEM), or with 'git' into pipeline/tasks/gpt-certs. Args: /path/to/certificates.pem [git]
-    \tboost \t\t| Double CPU/memory requests on a running IS/HP/CDE pod (in-place resize; no Deployment/STS change). Args: podname [namespace]
+    \tboost \t\t| Double CPU/memory requests on a running pod (in-place resize; no Deployment/STS change). Args: podname [namespace]
     \tsat \t\t| Create the assisttool-rl role and assisttool-rlb role-binding required by the Support Assistant Tool.
     \tarlicense \t| Apply an Innovation Suite/AR server license to the system via the REST API.
     \tresetssopwd \t| Resets the Helix SSO admin user password to the BMC default value.
@@ -10584,7 +10584,8 @@ hittRequirePodResizeSupport() {
   fi
 }
 
-# Double CPU/memory requests on one container of a running pod in the IS, HP or CDE namespace via the resize subresource.
+# Double CPU/memory requests on one container of a running pod via the resize subresource.
+# Namespace defaults to a search of IS, HP and CDE namespaces when not given.
 # Does not modify Deployments/StatefulSets. Prompts for the container when the pod has more than one.
 boostPod() {
   local POD_NAME="${1}"
@@ -10599,9 +10600,6 @@ boostPod() {
   fi
 
   if [[ -n "${POD_NS}" ]]; then
-    if [[ "${POD_NS}" != "${IS_NAMESPACE}" && "${POD_NS}" != "${HP_NAMESPACE}" && "${POD_NS}" != "${CDE_NAMESPACE}" ]]; then
-      logErrorExit "999" "Namespace '${POD_NS}' is not a configured Helix namespace (IS_NAMESPACE, HP_NAMESPACE or CDE_NAMESPACE in ${HITT_CONFIG_FILE})."
-    fi
     if ! ${KUBECTL_BIN} -n "${POD_NS}" get pod "${POD_NAME}" >/dev/null 2>>"${HITT_ERR_FILE}"; then
       logErrorExit "999" "Pod '${POD_NAME}' not found in '${POD_NS}' namespace."
     fi
@@ -11342,7 +11340,7 @@ tidyUp
 # START
 # Set vars and process command line
 # UTC calendar build id (YYYYMMDD-NN, NN 01-99); incremented on each git commit via .githooks/pre-commit.
-HITT_BUILD_VERSION="20261214-01"
+HITT_BUILD_VERSION="20261214-02"
 : "${HITT_CONFIG_FILE=hitt.conf}"
 HITT_URL=https://raw.githubusercontent.com/mwaltersbmc/helix-tools/main/hitt/hitt.sh
 HITT_SHA256_URL="${HITT_URL}.sha256"
@@ -13664,7 +13662,7 @@ read -r -d '' HITT_USE_CASES_JSON <<'HITT_USE_CASES_JSON_EOF' || true
         "bash hitt.sh -f \"boost platform-admin-0 my-is-namespace\""
       ],
       "notes": [
-        "If the namespace is omitted, HITT searches the configured IS, HP and CDE namespaces; a namespace you pass must be one of those.",
+        "If the namespace is omitted, HITT searches the configured IS, HP and CDE namespaces; otherwise any namespace may be given.",
         "Uses in-place Pod resize on one container (a menu is shown if the pod has more than one); does not change the Deployment or StatefulSet.",
         "Requires kubectl v1.32+ and a cluster that supports the Pod resize subresource (typically Kubernetes 1.33+).",
         "A later pod roll reverts resources to the owner’s configured values."

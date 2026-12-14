@@ -24,7 +24,7 @@ bash hitt.sh -f "addgptcert /path/to/custom-certs.pem git"
 | `cacerts` | Update the **cacerts** secret in the Helix IS namespace with a new file. |
 | `addcert` | Add one or more PEM certificates to the IS **cacerts** secret (JKS), or with `git` to **pipeline/tasks/cacerts** in the ITSM installer repository. |
 | `addgptcert` | Merge PEM certificate(s) into the IS **gpt-cacerts** secret (PEM bundle), or with `git` into **pipeline/tasks/gpt-certs**. |
-| `boost` | Double CPU/memory **requests** on a running pod in the Helix IS, Helix Platform or Deployment Engine namespace via in-place resize (does not change Deployment/StatefulSet). |
+| `boost` | Double CPU/memory **requests** on a running pod via in-place resize (does not change Deployment/StatefulSet). |
 | `sat` | Create the role and role-binding required by the Support Assistant Tool in the Helix IS namespace. |
 | `arlicense` | Apply an Innovation Suite / AR server license via the REST API. |
 | `resetssopwd` | Reset the Helix SSO admin user password to the BMC default value. |
@@ -120,7 +120,7 @@ bash hitt.sh -f "boost platform-admin-0 my-is-namespace"
 Temporarily doubles **CPU and memory requests** on one container of a **running** pod, using Kubernetes **in-place Pod resize** (`kubectl patch … --subresource resize`). Deployment and StatefulSet specs are **not** updated, so a later roll returns to the owner’s resource values.
 
 **Behaviour**
-- **Namespace:** if omitted, HITT searches the configured **IS_NAMESPACE**, **HP_NAMESPACE** and **CDE_NAMESPACE** and prompts you to choose if the pod exists in more than one. If given, it must be one of those configured namespaces.
+- **Namespace:** if omitted, HITT searches the configured **IS_NAMESPACE**, **HP_NAMESPACE** and **CDE_NAMESPACE** and prompts you to choose if the pod exists in more than one. If given, any namespace may be used.
 - **Container:** if the pod has one container it is used; otherwise HITT shows a menu of container names. With `-q`, a multi-container pod is an error.
 - Both CPU and memory **requests** must already be set; otherwise HITT errors.
 - **Limits:** if missing or lower than the new requests, set to the new requests; if already higher, leave unchanged. **Guaranteed** pods keep request=limit after the boost.
