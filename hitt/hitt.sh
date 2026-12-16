@@ -921,8 +921,8 @@ setHPVersionImageTags() {
       ADE_INFRA_CLIENT_IMAGE_TAG=25400-v335-ade-infra-clients-alpine
       ;;
     26.1.00)
-      TCTL_REST_VER=737
-      ADE_INFRA_CLIENT_IMAGE_TAG=26100-v1-ade-infra-clients-alpine
+      TCTL_REST_VER=766
+      ADE_INFRA_CLIENT_IMAGE_TAG=26100-v427-ade-infra-clients-alpine
       ;;
     26.2.01)
       TCTL_REST_VER=1695
@@ -11340,7 +11340,7 @@ tidyUp
 # START
 # Set vars and process command line
 # UTC calendar build id (YYYYMMDD-NN, NN 01-99); incremented on each git commit via .githooks/pre-commit.
-HITT_BUILD_VERSION="20261214-02"
+HITT_BUILD_VERSION="20261216-01"
 : "${HITT_CONFIG_FILE=hitt.conf}"
 HITT_URL=https://raw.githubusercontent.com/mwaltersbmc/helix-tools/main/hitt/hitt.sh
 HITT_SHA256_URL="${HITT_URL}.sha256"
