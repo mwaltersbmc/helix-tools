@@ -1020,11 +1020,16 @@ checkNSResourceQuotas() {
 setVarsFromPlatform() {
   FTS_ELASTIC_CERTNAME="esnode"
   EFK_ELASTIC_SERVICENAME="efk-elasticsearch-data-hl"
-  LB_HOST=$(${KUBECTL_BIN} -n "${HP_NAMESPACE}" get ingress helixingress-master -o jsonpath='{.spec.rules[0].host}')
-  TMS_LB_HOST=$(${KUBECTL_BIN} -n "${HP_NAMESPACE}" get ingress helix-tms-ingress-master -o jsonpath='{.spec.rules[0].host}')
-  MINIO_LB_HOST=$(${KUBECTL_BIN} -n "${HP_NAMESPACE}" get ingress minio -o jsonpath='{.spec.rules[0].host}' 2>/dev/null)
-  MINIO_API_LB_HOST=$(${KUBECTL_BIN} -n "${HP_NAMESPACE}" get ingress minio-api -o jsonpath='{.spec.rules[0].host}' 2>/dev/null)
-  KIBANA_LB_HOST=$(${KUBECTL_BIN} -n "${HP_NAMESPACE}" get ingress efk-elasticsearch-kibana -o jsonpath='{.spec.rules[0].host}' 2>/dev/null)
+  #LB_HOST=$(${KUBECTL_BIN} -n "${HP_NAMESPACE}" get ingress helixingress-master -o jsonpath='{.spec.rules[0].host}')
+  LB_HOST=$(echo "${HP_CONFIG_MAP_JSON}" | ${JQ_BIN} -r '.data.infra_config' | grep ^LB_HOST= | cut -d '=' -f2)
+  #TMS_LB_HOST=$(${KUBECTL_BIN} -n "${HP_NAMESPACE}" get ingress helix-tms-ingress-master -o jsonpath='{.spec.rules[0].host}')
+  TMS_LB_HOST=$(echo "${HP_CONFIG_MAP_JSON}" | ${JQ_BIN} -r '.data.infra_config' | grep ^TMS_LB_HOST= | cut -d '=' -f2)
+  #MINIO_LB_HOST=$(${KUBECTL_BIN} -n "${HP_NAMESPACE}" get ingress minio -o jsonpath='{.spec.rules[0].host}' 2>/dev/null)
+  MINIO_LB_HOST=$(echo "${HP_CONFIG_MAP_JSON}" | ${JQ_BIN} -r '.data.infra_config' | grep ^MINIO_LB_HOST= | cut -d '=' -f2)
+  #MINIO_API_LB_HOST=$(${KUBECTL_BIN} -n "${HP_NAMESPACE}" get ingress minio-api -o jsonpath='{.spec.rules[0].host}' 2>/dev/null)
+  MINIO_API_LB_HOST=$(echo "${HP_CONFIG_MAP_JSON}" | ${JQ_BIN} -r '.data.infra_config' | grep ^MINIO_API_LB_HOST= | cut -d '=' -f2)
+  #KIBANA_LB_HOST=$(${KUBECTL_BIN} -n "${HP_NAMESPACE}" get ingress efk-elasticsearch-kibana -o jsonpath='{.spec.rules[0].host}' 2>/dev/null)
+  KIBANA_LB_HOST=$(echo "${HP_CONFIG_MAP_JSON}" | ${JQ_BIN} -r '.data.infra_config' | grep ^KIBANA_LB_HOST= | cut -d '=' -f2)
   LOG_ELASTICSEARCH_JSON=$(${KUBECTL_BIN} -n "${HP_NAMESPACE}" get secret logelasticsearchsecret -o jsonpath='{.data}')
   FTS_ELASTIC_SERVICENAME=$(echo ${LOG_ELASTICSEARCH_JSON} | ${JQ_BIN} -r '.LOG_ELASTICSEARCH_CLUSTER | @base64d' | cut -d ':' -f 1)
   LOG_ELASTICSEARCH_PASSWORD=$(echo ${LOG_ELASTICSEARCH_JSON} | ${JQ_BIN} -r '.LOG_ELASTICSEARCH_PASSWORD | @base64d')
@@ -1077,8 +1082,10 @@ setVarsFromPlatform() {
   fi
 
   if compare "${HP_VERSION%.*} >= 26.2" ; then
-    SEAWEEDFS_LB_HOST=$(${KUBECTL_BIN} -n "${HP_NAMESPACE}" get ingress seaweedfs-master -o jsonpath='{.spec.rules[0].host}' 2>/dev/null)
-    SEAWEEDFS_API_LB_HOST=$(${KUBECTL_BIN} -n "${HP_NAMESPACE}" get ingress seaweedfs-s3 -o jsonpath='{.spec.rules[0].host}' 2>/dev/null)
+    #SEAWEEDFS_LB_HOST=$(${KUBECTL_BIN} -n "${HP_NAMESPACE}" get ingress seaweedfs-master -o jsonpath='{.spec.rules[0].host}' 2>/dev/null)
+    SEAWEEDFS_LB_HOST=$(echo "${HP_CONFIG_MAP_JSON}" | ${JQ_BIN} -r '.data.infra_config' | grep ^SEAWEEDFS_LB_HOST= | cut -d '=' -f2)
+    #SEAWEEDFS_API_LB_HOST=$(${KUBECTL_BIN} -n "${HP_NAMESPACE}" get ingress seaweedfs-s3 -o jsonpath='{.spec.rules[0].host}' 2>/dev/null)
+    SEAWEEDFS_API_LB_HOST=$(echo "${HP_CONFIG_MAP_JSON}" | ${JQ_BIN} -r '.data.infra_config' | grep ^SEAWEEDFS_API_LB_HOST= | cut -d '=' -f2)
   fi
 
   # Catch cases where the LB_HOST is the same as the IS CUSTOMER_SERVICE-ENVIRONMENT.CLUSTER_DOMAIN
@@ -1367,7 +1374,7 @@ getDefaultTCTLImage() {
 resolveTCTLImage() {
   TCTL_IMAGE=""
   TCTL_JOB_NAME=""
-
+  getRegistryDetailsFromHP # set HP_REGISTRY_* vars
   # Prefer current Helix Platform version + live registry (avoids stale install-time job images).
   if TCTL_IMAGE=$(getDefaultTCTLImage); then
     logMessage "Using tctl image from Helix Platform version mapping: '${TCTL_IMAGE}' (TCTL_REST_VER '${TCTL_REST_VER}', Helix Platform ${HP_VERSION})." 1
@@ -2349,7 +2356,8 @@ cloneCustomerConfigsRepo() {
     GITEA_ADMIN_USER=$(echo "${GITEA_CREDS_JSON}" | ${JQ_BIN} -r '.GITEA_ADMIN_USER')
     GITEA_ADMIN_PASS=$(echo "${GITEA_CREDS_JSON}" | ${JQ_BIN} -r '.GITEA_ADMIN_PASS')
     #Check for GITEA ingress
-    GITEA_HOST=$(${KUBECTL_BIN} get ingress -A -o custom-columns=":metadata.name,:.spec.rules[*].host" --no-headers | grep ^gitea | awk '{print $2}')
+    #GITEA_HOST=$(${KUBECTL_BIN} get ingress -A -o custom-columns=":metadata.name,:.spec.rules[*].host" --no-headers | grep ^gitea | awk '{print $2}')
+    GITEA_HOST=$(${KUBECTL_BIN} get deployments.apps -n "${CDE_NAMESPACE}" gitea -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="GITEA__server__ROOT_URL")].value}')
     if [ -n "${GITEA_HOST}" ] ; then
       GITEA_URL="https://${GITEA_ADMIN_USER}:${GITEA_ADMIN_PASS}@${GITEA_HOST}"
     fi
@@ -11340,7 +11348,7 @@ tidyUp
 # START
 # Set vars and process command line
 # UTC calendar build id (YYYYMMDD-NN, NN 01-99); incremented on each git commit via .githooks/pre-commit.
-HITT_BUILD_VERSION="20261216-02"
+HITT_BUILD_VERSION="20261221-01"
 : "${HITT_CONFIG_FILE=hitt.conf}"
 HITT_URL=https://raw.githubusercontent.com/mwaltersbmc/helix-tools/main/hitt/hitt.sh
 HITT_SHA256_URL="${HITT_URL}.sha256"
