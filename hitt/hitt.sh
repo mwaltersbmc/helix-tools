@@ -93,7 +93,10 @@ getEPjson() {
     NODE_IP="Node IP not found - set manually in hitt config file."
   fi
 
-  ${KUBECTL_BIN} get svc,ing -n "${2}" -o json | ${JQ_BIN} --arg name "${1}" --arg nip "${NODE_IP}" '[
+  local httproute_json
+  httproute_json=$(${KUBECTL_BIN} get httproutes.gateway.networking.k8s.io -n "${2}" -o json 2>/dev/null || echo '{"items":[]}')
+
+  ${KUBECTL_BIN} get svc,ing -n "${2}" -o json | ${JQ_BIN} --arg name "${1}" --arg nip "${NODE_IP}" --argjson hr "${httproute_json}" '[
     # Process Ingresses
     (.items[] | select(.kind == "Ingress" and .metadata.name == $name and (.status.loadBalancer.ingress | length > 0)) | {
       type: "ingress",
@@ -122,7 +125,19 @@ getEPjson() {
       # Find the nodePort for the port named "http"
       protocol: "http",
       port: (.spec.ports[] | select(.name == "http" ) | .nodePort)
-    })
+    }),
+    # HTTPRoutes (accepted only)
+    ($hr.items[]?
+      | select(.kind == "HTTPRoute" and .metadata.name == $name and (.spec.hostnames | length > 0))
+      | select(any(.status.parents[]?; any(.conditions[]?; .type == "Accepted" and .status == "True")))
+      | {
+          type: "httproute",
+          name: .metadata.name,
+          version: .metadata.labels["helix-de/version"],
+          host: .spec.hostnames[0],
+          protocol: "https",
+          port: 443
+        })
   ]'
 }
 
@@ -11348,7 +11363,7 @@ tidyUp
 # START
 # Set vars and process command line
 # UTC calendar build id (YYYYMMDD-NN, NN 01-99); incremented on each git commit via .githooks/pre-commit.
-HITT_BUILD_VERSION="20261221-01"
+HITT_BUILD_VERSION="20261222-01"
 : "${HITT_CONFIG_FILE=hitt.conf}"
 HITT_URL=https://raw.githubusercontent.com/mwaltersbmc/helix-tools/main/hitt/hitt.sh
 HITT_SHA256_URL="${HITT_URL}.sha256"
